@@ -111,6 +111,9 @@ table.t { width: 100%; border-collapse: collapse; background: var(--surface-1); 
 .t tbody tr.fav:hover td { background: color-mix(in srgb, var(--series-1) 15%, var(--surface-1)); }
 .t tbody tr.fav td:first-child { box-shadow: inset 3px 0 0 var(--series-1); }
 .star { color: var(--series-1); margin-right: 4px; }
+.heart { color: var(--down); margin-right: 4px; }
+.tag.dly { color: var(--muted); cursor: help; }
+.dly-note { margin: 0 0 12px; }
 .t tr.grp td { background: var(--surface-2); color: var(--text-secondary); font-weight: 600; text-align: left; cursor: default; }
 .gname { display: flex; gap: 10px; align-items: center; min-width: 220px; }
 .gname img { width: 36px; height: 36px; border-radius: 8px; flex: none; background: var(--surface-2); object-fit: cover; }

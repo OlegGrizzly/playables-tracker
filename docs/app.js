@@ -13,16 +13,26 @@ const S = {
   tab: 'hot',
   sort: {
     hot: ['hot', -1], new: ['peer', -1], all: ['hot', -1],
-    genres: ['rateSum', -1], pubs: ['rateSum', -1], cmp: ['hot', -1],
+    genres: ['rateSum', -1], pubs: ['rateSum', -1], cmp: ['hot', -1], fav: ['hot', -1],
   },
   limit: PAGE,
   cmp: loadCmp(),
+  fav: loadFav(),
   charts: [],
   viewCharts: [],
 };
 
 function loadCmp() { try { return JSON.parse(localStorage.getItem('pt_cmp') || '[]').slice(0, MAX_CMP); } catch { return []; } }
 function saveCmp() { try { localStorage.setItem('pt_cmp', JSON.stringify(S.cmp)); } catch {} $('#cmpCount').textContent = S.cmp.length || ''; }
+// Избранное — без лимита, хранится в этом браузере (localStorage)
+function loadFav() { try { return JSON.parse(localStorage.getItem('pt_fav') || '[]'); } catch { return []; } }
+function saveFav() { try { localStorage.setItem('pt_fav', JSON.stringify(S.fav)); } catch {} $('#favCount').textContent = S.fav.length || ''; }
+function toggleFav(id) {
+  const i = S.fav.indexOf(id);
+  if (i >= 0) S.fav.splice(i, 1); else S.fav.push(id);
+  saveFav();
+}
+const DLY_TITLE = 'Числа с playables.games: отстают от YouTube примерно на 3 дня';
 
 /* ---------- форматирование ---------- */
 function fmt(n) {
@@ -69,7 +79,7 @@ function rateTipHtml(g) {
   const deltas = [];
   for (let i = 1; i < pts.length; i++) {
     const gap = toDay(pts[i].date) - toDay(pts[i - 1].date);
-    if (gap > 0) deltas.push({ date: pts[i].date, v: (pts[i].v - pts[i - 1].v) / gap, gap });
+    if (gap > 0 && pts[i].main === pts[i - 1].main) deltas.push({ date: pts[i].date, v: (pts[i].v - pts[i - 1].v) / gap, gap });
   }
   const life = g.age != null ? g.plays / Math.max(g.age, 1) : null;
   const row = (l, v, s = '') => `<div class="tr"><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
@@ -114,11 +124,14 @@ function icon(g, size = 88) {
 function gameCell(g) {
   const tags = (g.age != null && g.age <= 7 ? '<span class="tag">NEW</span>' : '') + (g.rm ? '<span class="tag rm">удалена</span>' : '');
   const star = S.cmp.includes(g.id) ? '<span class="star" title="В сравнении">★</span>' : '';
-  return `<div class="gname">${icon(g)}<div><b>${star}${esc(g.n)}${tags}</b><small>${esc(g.p || '—')}<span class="sm-only">${g.g ? ' · ' + esc(g.g) : ''}${g.age != null ? ` · ${g.age} дн` : ''}</span></small></div></div>`;
+  const heart = S.fav.includes(g.id) ? '<span class="heart" title="В избранном">♥</span>' : '';
+  const dly = g.dly ? `<span class="tag dly" title="${DLY_TITLE}">~3 дн</span>` : '';
+  return `<div class="gname">${icon(g)}<div><b>${heart}${star}${esc(g.n)}${tags}${dly}</b><small>${esc(g.p || '—')}<span class="sm-only">${g.g ? ' · ' + esc(g.g) : ''}${g.age != null ? ` · ${g.age} дн` : ''}</span></small></div></div>`;
 }
 function points(g) {
   const out = [];
-  g.s.forEach((v, i) => { if (v != null) out.push({ date: S.data.dates[g.off + i], v }); });
+  // main: точка основного источника (см. seg в build.py); прирост через стык ложный
+  g.s.forEach((v, i) => { if (v != null) out.push({ date: S.data.dates[g.off + i], v, main: i >= (g.seg || 0) }); });
   return out;
 }
 function calendarDays(g, limit = Infinity) {
@@ -127,17 +140,20 @@ function calendarDays(g, limit = Infinity) {
   const yesterday = Math.floor(Date.now() / dayMs) - 1;
   const last = Math.max(toDay(dates.at(-1)), yesterday);
   const start = Math.max(first, last - limit + 1);
-  const observed = new Map(points(g).map(p => [p.date, p.v]));
+  const observed = new Map(points(g).map(p => [p.date, p]));
   const snapshots = new Set(dates);
   return Array.from({ length: last - start + 1 }, (_, i) => {
     const date = new Date((start + i) * dayMs).toISOString().slice(0, 10);
-    return { date, v: observed.get(date) ?? null, snapshot: snapshots.has(date) };
+    const p = observed.get(date);
+    return { date, v: p ? p.v : null, main: p ? p.main : null, snapshot: snapshots.has(date) };
   });
 }
 function gapReason(day) {
   return day.snapshot ? 'Нет данных по игре' : 'Нет снимка каталога';
 }
+const SEAM_TEXT = 'смена источника — прирост не считается';
 function intervalText(previous, current, q) {
+  if (previous.main !== current.main) return SEAM_TEXT;
   const change = current.v - previous.v;
   const days = toDay(current.date) - toDay(previous.date);
   const total = change === 0 ? `0 · <${fmt(q)}` : fmtD(change);
@@ -212,6 +228,7 @@ const TAB_COLS = {
   new: ['rank', 'game', 'genre', 'pub', 'age', 'plays', 'D1', 'D3', 'D7', 'rateLg', 'peer', 'hot', 'spark'],
   all: ['rank', 'game', 'genre', 'pub', 'age', 'plays', 'd1', 'rate', 'growth', 'mom', 'peer', 'hot', 'spark'],
   cmp: ['rank', 'game', 'genre', 'age', 'plays', 'rate', 'growth', 'mom', 'peer', 'hot'],
+  fav: ['rank', 'game', 'genre', 'pub', 'age', 'plays', 'd1', 'rate', 'growth', 'mom', 'peer', 'hot', 'spark'],
 };
 
 /* ---------- фильтры ---------- */
@@ -487,6 +504,13 @@ function render() {
         options: base,
       }));
     });
+  } else if (tab === 'fav') {
+    // фильтры не применяем: избранное должно быть видно целиком
+    const games = S.fav.map(id => S.byId.get(id)).filter(Boolean);
+    count = nGames(games.length);
+    html = games.length
+      ? tableHtml('fav', sortList(games, ...S.sort.fav), TAB_COLS.fav)
+      : '<div class="empty">Добавьте игры кнопкой «♡ В избранное» в карточке игры — они сохранятся в этом браузере.</div>';
   } else if (tab === 'cmp') {
     const games = S.cmp.map(id => S.byId.get(id)).filter(Boolean);
     count = `${games.length} из ${MAX_CMP}`;
@@ -512,7 +536,8 @@ function render() {
           const g = games[c.datasetIndex], j = c.dataIndex, v = g.s[j - g.off];
           if (v == null) return ` ${g.n}: —`;
           let prev = null, pj = j - 1; while (pj >= g.off && (prev = g.s[pj - g.off]) == null) pj--;
-          const d = prev == null ? null : v - prev;
+          const seam = prev != null && (pj - g.off >= (g.seg || 0)) !== (j - g.off >= (g.seg || 0));
+          const d = prev == null || seam ? null : v - prev;
           return ` ${g.n}: ${fmt(v)}${d == null ? '' : ` (${d > 0 ? '+' : ''}${fmt(d)} к пред. снимку)`}`;
         };
         S.viewCharts.push(new Chart($('#cDates'), {
@@ -551,6 +576,7 @@ function openGame(id, push = true) {
   const days = calendarDays(g);
   const gaps = days.filter(day => day.v == null);
   const inCmp = S.cmp.includes(id);
+  const inFav = S.fav.includes(id);
   const at = Object.entries(g.at || {});
   const hotParts = g.hot == null ? '' : `темп ${topPct(g.prRate)} · ровесники ${topPct(g.peer)} · ускорение ${g.prMom == null ? 'нет данных' : topPct(g.prMom)}`;
   $('#dBody').innerHTML = `
@@ -562,8 +588,10 @@ function openGame(id, push = true) {
     <div class="dlinks">
       <a class="btn" href="https://www.youtube.com/playables/${encodeURIComponent(g.id)}" target="_blank" rel="noopener">▶ Открыть на YouTube</a>
       <a class="btn" href="https://playables.games/games/?q=${encodeURIComponent(g.n)}" target="_blank" rel="noopener">playables.games</a>
+      <button class="btn ${inFav ? 'on' : ''}" id="dFav">${inFav ? '♥ В избранном' : '♡ В избранное'}</button>
       <button class="btn ${inCmp ? 'on' : ''}" id="dCmp">${inCmp ? '★ В сравнении' : '☆ В сравнение'}</button>
     </div>
+    ${g.dly ? `<div class="note dly-note">${DLY_TITLE}: YouTube сейчас не показывает эту игру в каталоге. Пики по ней в Telegram не приходят.</div>` : ''}
     <div class="kpis">
       <div class="kpi"><div class="l">Плеев всего</div><div class="v">${fmt(g.plays)}</div><div class="s">шаг округления ${fmt(g.q)}</div></div>
       <div class="kpi"><div class="l">За сутки</div><div class="v">${fmtD(g.d1)}</div><div class="s">${g.d1 == null ? 'нет снимка за вчера' : 'прирост к вчера'}</div></div>
@@ -587,6 +615,7 @@ function openGame(id, push = true) {
   dr.hidden = false;
   document.body.style.overflow = 'hidden';
   $('#dPub').addEventListener('click', e => { e.preventDefault(); $('#fPub').value = g.p || ''; closeGame(); setTab('all'); });
+  $('#dFav').addEventListener('click', () => { toggleFav(id); openGame(id, false); render(); });
   $('#dCmp').addEventListener('click', () => {
     const i = S.cmp.indexOf(id);
     if (i >= 0) S.cmp.splice(i, 1);
@@ -626,7 +655,7 @@ function openGame(id, push = true) {
 
   const deltas = days.map((day, i) => {
     const prev = previous[i];
-    return day.v != null && prev && toDay(day.date) - toDay(prev.date) === 1 ? day.v - prev.v : null;
+    return day.v != null && prev && prev.main === day.main && toDay(day.date) - toDay(prev.date) === 1 ? day.v - prev.v : null;
   });
   const daily = chartBase(dr);
   daily.scales.y.beginAtZero = true;
@@ -739,6 +768,7 @@ async function showRunStatus() {
 /* ---------- запуск ---------- */
 async function init() {
   saveCmp();
+  saveFav();
   if (matchMedia('(min-width: 721px)').matches) $('#fbox').open = true;
   let data;
   try {
