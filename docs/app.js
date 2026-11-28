@@ -75,12 +75,7 @@ function rateSortKey(g) {
 }
 // Карточка при наведении на «в день»: откуда число и с чем его сравнить
 function rateTipHtml(g) {
-  const pts = points(g);
-  const deltas = [];
-  for (let i = 1; i < pts.length; i++) {
-    const gap = toDay(pts[i].date) - toDay(pts[i - 1].date);
-    if (gap > 0 && pts[i].main === pts[i - 1].main) deltas.push({ date: pts[i].date, v: (pts[i].v - pts[i - 1].v) / gap, gap });
-  }
+  const deltas = [...growthMap(g)].filter(([, c]) => c).map(([date, c]) => ({ date, c }));
   const life = g.age != null ? g.plays / Math.max(g.age, 1) : null;
   const row = (l, v, s = '') => `<div class="tr"><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
   let h = `<div class="tt">${esc(g.n)}</div>`;
@@ -90,7 +85,7 @@ function rateTipHtml(g) {
   h += row('Среднее за всю жизнь', life == null ? '—' : `${fmt(life)}/день`, life == null ? '' : `${fmt(g.plays)} за ${g.age} дн`);
   if (deltas.length) {
     h += `<div class="tsub">Прирост по дням</div>`;
-    h += deltas.slice(-7).reverse().map(d => row(fmtDate(d.date, false), d.v > 0 ? '+' + fmt(d.v) : (d.v === 0 ? '0' : fmt(d.v)), d.gap > 1 ? `в среднем за ${d.gap} дн` : '')).join('');
+    h += deltas.slice(-7).reverse().map(({ date, c }) => row(fmtDate(date, false), esc(growthCell(c, g.q)), c.est ? esc(estNote(c)) : '')).join('');
   } else {
     h += `<div class="tsub muted">История по дням появится со 2-го снимка</div>`;
   }
@@ -159,6 +154,53 @@ function intervalText(previous, current, q) {
   const total = change === 0 ? `0 · <${fmt(q)}` : fmtD(change);
   return days > 1 ? `${total} за ${fmtDate(previous.date, false)} – ${fmtDate(current.date, false)}` : total;
 }
+// Прирост по календарным дням с учётом округления YouTube. Если число несколько дней
+// не менялось (1M, 1M, 1M, 1.1M), прирост между изменениями делим поровну на дни
+// промежутка и помечаем как оценку (est). Так же — если между замерами были дни без
+// данных. Через стык источников не считаем; плато в конце ряда (роста ещё не видно) — 0.
+// days — calendarDays(g) целиком: иначе начало окна посчитается без предыстории.
+function growthByDay(days) {
+  const out = days.map(() => null);
+  let anchor = -1, prevObs = -1, pending = [];
+  days.forEach((day, i) => {
+    if (day.v == null) return;
+    if (anchor < 0 || days[anchor].main !== day.main) { anchor = prevObs = i; pending = []; return; }
+    const a = days[anchor];
+    if (day.v === a.v) {
+      pending.push(i);
+      if (prevObs === i - 1) out[i] = { v: 0, flat: true };
+    } else {
+      const span = i - anchor; // calendarDays идут подряд: разница индексов = дни
+      const total = day.v - a.v;
+      const cell = { v: total / span, est: span > 1, total, span, from: a.date, to: day.date };
+      for (const j of [...pending, i]) out[j] = cell;
+      anchor = i; pending = [];
+    }
+    prevObs = i;
+  });
+  return out;
+}
+function growthMap(g) {
+  const days = calendarDays(g);
+  const growth = growthByDay(days);
+  return new Map(days.map((d, i) => [d.date, growth[i]]));
+}
+function estNote(c) {
+  return `оценка: ${fmtD(c.total)} за ${c.span} ${plural(c.span, 'день', 'дня', 'дней')} (${fmtDate(c.from, false)} – ${fmtDate(c.to, false)}), поровну на каждый день`;
+}
+function growthCell(c, q) {
+  if (c.flat) return `0 · <${fmt(q)}`;
+  return c.est ? `≈${fmtD(Math.round(c.v))}` : fmtD(c.v);
+}
+// Цвет с прозрачностью для canvas (переменные темы бывают в любом CSS-формате)
+function withAlpha(color, a) {
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.fillStyle = color;
+  const hex = ctx.fillStyle;
+  if (!hex.startsWith('#')) return color;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${a})`;
+}
 const SPARK_W = 96, SPARK_H = 26;
 function sparkXY(pts) {
   const values = pts.filter(p => p.v != null).map(p => p.v);
@@ -179,17 +221,19 @@ function spark(g) {
 }
 function sparkTipHtml(g, pts, hi) {
   let previous = null;
+  const growth = growthMap(g);
   const rows = pts.map((p, i) => {
     const cls = i === hi ? 'hl' : '';
     const date = `<span class="${cls}">${fmtDate(p.date, false)}</span>`;
     if (p.v == null) return `${date}<span class="tip-gap ${cls}">${gapReason(p)}</span>`;
-    const delta = previous ? esc(intervalText(previous, p, g.q)) : '—';
+    const c = growth.get(p.date);
+    const delta = c ? esc(growthCell(c, g.q)) : previous ? esc(intervalText(previous, p, g.q)) : '—';
     previous = p;
     return `${date}<span class="${cls}">${fmt(p.v)}</span><span class="${cls}">${delta}</span>`;
   });
   // Keep the hovered day visible even when the full calendar cannot fit on screen.
   const start = Math.max(0, Math.min(hi - 3, rows.length - 7));
-  return `<div class="tt">${esc(g.n)}</div><div class="tgrid"><span class="th">Дата</span><span class="th">Всего</span><span class="th">Прирост</span>${rows.slice(start, start + 7).reverse().join('')}</div>`;
+  return `<div class="tt">${esc(g.n)}</div><div class="tgrid"><span class="th">Дата</span><span class="th">Всего</span><span class="th">Прирост</span>${rows.slice(start, start + 7).reverse().join('')}</div>${pts.some(p => growth.get(p.date)?.est) ? '<div class="tsub">≈ — оценка: число стояло из-за округления, прирост поделён на дни</div>' : ''}`;
 }
 function whyChips(g) {
   const c = [];
@@ -614,7 +658,7 @@ function openGame(id, push = true) {
         ${gaps.length ? `<details class="note"><summary>Пропуски на графике · ${gaps.length} ${plural(gaps.length, 'день', 'дня', 'дней')}</summary><ul>${gaps.map(day => `<li>${fmtDate(day.date)} · ${gapReason(day)}</li>`).join('')}</ul></details>` : ''}
       </div>
       <div class="card"><h2>Прирост плеев в день</h2><div class="chartbox" id="dDayBox"><canvas id="dDay"></canvas><div class="chart-gap-tip" hidden></div></div>
-        <div class="note">Плеи округлены YouTube (шаг ${fmt(g.q)}), поэтому у больших игр прирост идёт ступеньками.</div></div>
+        <div class="note">Плеи округлены YouTube (шаг ${fmt(g.q)}). Если число несколько дней стояло, а потом выросло, прирост поделён поровну на эти дни — такие столбики светлые (оценка). Последние дни без изменения — 0: роста пока не видно.</div></div>
     </div>`;
   const dr = $('#drawer');
   dr.hidden = false;
@@ -658,20 +702,26 @@ function openGame(id, push = true) {
     plugins: [calendarGaps(days)],
   }));
 
-  const deltas = days.map((day, i) => {
-    const prev = previous[i];
-    return day.v != null && prev && prev.main === day.main && toDay(day.date) - toDay(prev.date) === 1 ? day.v - prev.v : null;
-  });
+  const growth = growthByDay(days);
+  const deltas = growth.map(c => c ? c.v : null);
   const daily = chartBase(dr);
   daily.scales.y.beginAtZero = true;
   daily.interaction.intersect = true;
   daily.plugins.tooltip.callbacks = {
     title: items => fmtDate(days[items[0].dataIndex].date),
-    label: item => `За сутки: ${fmtD(item.parsed.y)}`,
+    label: item => {
+      const c = growth[item.dataIndex];
+      return c.est ? `≈ ${fmtD(Math.round(c.v))} в день` : c.flat ? `0 — меньше шага округления (${fmt(g.q)})` : `За сутки: ${fmtD(c.v)}`;
+    },
+    afterBody: items => { const c = growth[items[0].dataIndex]; return c?.est ? [estNote(c)] : []; },
   };
+  // оценки — светлые столбики с обводкой
+  const cEst = withAlpha(c1, 0.28);
   S.charts.push(new Chart($('#dDay'), {
     type: 'bar',
-    data: { labels, datasets: [{ label: 'Прирост', data: deltas, backgroundColor: c1,
+    data: { labels, datasets: [{ label: 'Прирост', data: deltas,
+      backgroundColor: growth.map(c => c?.est ? cEst : c1),
+      borderColor: c1, borderWidth: growth.map(c => c?.est ? 1.5 : 0),
       borderRadius: 4, barPercentage: 0.85, categoryPercentage: 0.9 }] },
     options: daily,
     plugins: [calendarGaps(days, (day, i) => day.v != null && previous[i] && deltas[i] == null
