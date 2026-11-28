@@ -272,7 +272,12 @@ function withRm(cols, f) {
   const i = cols.indexOf('plays');
   return [...cols.slice(0, i + 1), 'rm', ...cols.slice(i + 1)];
 }
-function tableHtml(tab, rows, cols, colDefs = COL, grouped = null, rowAttr = g => `data-id="${esc(g.id)}"${S.cmp.includes(g.id) ? ' class="fav"' : ''}`, sortOverride = null) {
+// Подсветка строк: избранное — красным, сравнение — синим (если игра и там и там — красным)
+function rowMarks(g) {
+  const cls = [S.fav.includes(g.id) && 'in-fav', S.cmp.includes(g.id) && 'in-cmp'].filter(Boolean).join(' ');
+  return `data-id="${esc(g.id)}"${cls ? ` class="${cls}"` : ''}`;
+}
+function tableHtml(tab, rows, cols, colDefs = COL, grouped = null, rowAttr = rowMarks, sortOverride = null) {
   const [sk, sd] = sortOverride || S.sort[tab];
   const th = cols.map(k => {
     const c = colDefs[k];

@@ -106,10 +106,13 @@ table.t { width: 100%; border-collapse: collapse; background: var(--surface-1); 
 .t td.txt, .t th.txt { text-align: left; }
 .t tbody tr { cursor: pointer; }
 .t tbody tr:hover { background: var(--surface-2); }
-/* игры из «Сравнения» */
-.t tbody tr.fav td { background: color-mix(in srgb, var(--series-1) 9%, var(--surface-1)); }
-.t tbody tr.fav:hover td { background: color-mix(in srgb, var(--series-1) 15%, var(--surface-1)); }
-.t tbody tr.fav td:first-child { box-shadow: inset 3px 0 0 var(--series-1); }
+/* игры из «Сравнения» (синим) и «Избранного» (красным; правило ниже — важнее) */
+.t tbody tr.in-cmp td { background: color-mix(in srgb, var(--series-1) 9%, var(--surface-1)); }
+.t tbody tr.in-cmp:hover td { background: color-mix(in srgb, var(--series-1) 15%, var(--surface-1)); }
+.t tbody tr.in-cmp td:first-child { box-shadow: inset 3px 0 0 var(--series-1); }
+.t tbody tr.in-fav td { background: color-mix(in srgb, var(--down) 9%, var(--surface-1)); }
+.t tbody tr.in-fav:hover td { background: color-mix(in srgb, var(--down) 15%, var(--surface-1)); }
+.t tbody tr.in-fav td:first-child { box-shadow: inset 3px 0 0 var(--down); }
 .star { color: var(--series-1); margin-right: 4px; }
 .heart { color: var(--down); margin-right: 4px; }
 .tag.dly { color: var(--muted); cursor: help; }
@@ -199,7 +202,8 @@ svg.spark .sd circle { opacity: .55; }
   .t .hide-sm { display: none; }
   .sm-only { display: inline; }
   .lg-only { display: none; }
-  .t tbody tr.fav td.game { box-shadow: inset 3px 0 0 var(--series-1); } /* колонка # скрыта */
+  .t tbody tr.in-cmp td.game { box-shadow: inset 3px 0 0 var(--series-1); } /* колонка # скрыта */
+  .t tbody tr.in-fav td.game { box-shadow: inset 3px 0 0 var(--down); }
   .fbox > summary { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; list-style: none; margin: 4px 0 8px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font-weight: 600; }
   .fbox > summary::after { content: "▾"; color: var(--muted); }
   .fbox[open] > summary::after { content: "▴"; }
