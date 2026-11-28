@@ -19,6 +19,16 @@
              темпа стоят ниже любой игры с измеренным приростом — иначе стоящая
              игра с шагом 1M обгоняла бы новинку с реальными +30K/день.
   at       — плеи на 1/3/7/14/30-й день жизни (если снимок попал на этот день)
+  dly      — 1, если метрики посчитаны по playables.games (он отстаёт от YouTube ~на 3 дня)
+  seg      — индекс в s, с которого идёт основной источник; прирост через него не считается
+
+Источники. YouTube даёт текущие числа, playables.games — числа примерно трёхдневной
+давности (по данным 23–28.11.2026: медиана 3 дня, от 2 до 5) под сегодняшней меткой.
+Смешивать их в одном ряду нельзя: на стыке прирост выходит ложным (отрицательным, когда
+игра выпала из выдачи YouTube, и завышенным, когда вернулась или при переходе 20→23.11).
+Поэтому у каждой игры есть основной источник — YouTube, если он мерил игру за последние
+YOUTUBE_FRESH_DAYS дней, иначе сайт, — и все приросты считаются только по его точкам.
+Точки другого источника до начала основного остаются на графике как история.
 """
 from __future__ import annotations
 
@@ -39,6 +49,9 @@ AGE_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 17, 21, 25, 30, 35, 42, 50, 
 MIN_PEERS = 10
 AT_AGES = (1, 3, 7, 14, 30)
 W_RATE, W_PEER, W_MOM = 0.45, 0.35, 0.20
+# Сколько дней после последнего замера YouTube игра ещё считается «на YouTube»: примерно
+# столько сайту нужно, чтобы догнать последнее значение YouTube.
+YOUTUBE_FRESH_DAYS = 3
 
 
 def d(s: str) -> dt.date:
@@ -73,12 +86,29 @@ def load(data_dir: Path):
         raise SystemExit("Нет снимков в data/snapshots — сначала запустите collect.py")
     dates = [p.stem for p in snaps]
     obs: dict[str, list[tuple[dt.date, int]]] = {}
+    srcs: dict[str, list[str]] = {}
     for p in snaps:
         day = d(p.stem)
         with p.open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 obs.setdefault(row["id"], []).append((day, int(row["plays"])))
-    return meta, dates, obs
+                # старые снимки без колонки source — playables.games
+                srcs.setdefault(row["id"], []).append(
+                    "youtube" if row.get("source") == "youtube" else "site")
+    return meta, dates, obs, srcs
+
+
+def split_sources(series, sources, last: dt.date):
+    """-> (metric, display, primary). metric — точки основного источника (по ним все
+    приросты), display — для графика: история другого источника до начала основного
+    (без значений выше первой точки основного, чтобы не рисовать ложное падение) + metric."""
+    yt_days = [day for (day, _), src in zip(series, sources) if src == "youtube"]
+    primary = ("youtube" if yt_days and (last - yt_days[-1]).days <= YOUTUBE_FRESH_DAYS
+               else "site")
+    first = sources.index(primary)
+    metric = [pt for pt, src in zip(series[first:], sources[first:]) if src == primary]
+    prefix = [pt for pt in series[:first] if pt[1] <= metric[0][1]]
+    return metric, prefix + metric, primary
 
 
 def value_at_or_before(series: list[tuple[dt.date, int]], target: dt.date):
@@ -114,16 +144,17 @@ def percentile_ranks(values: dict[str, float]) -> dict[str, float]:
 
 
 def build(data_dir: Path) -> dict:
-    meta, dates, obs = load(data_dir)
+    meta, dates, obs, srcs = load(data_dir)
     last = d(dates[-1])
     date_idx = {s: i for i, s in enumerate(dates)}
+    split = {gid: split_sources(series, srcs[gid], last) for gid, series in obs.items()}
 
     # --- Наблюдения «возраст -> плеи/день» для сравнения с ровесниками ---
     # По каждой игре и корзине берём одно (самое позднее) наблюдение,
     # чтобы игры с длинной историей не перевешивали.
     bucket_obs: dict[int, dict[str, float]] = {}
     bucket_age: dict[int, dict[str, int]] = {}  # возраст того же наблюдения — для кривой
-    for gid, series in obs.items():
+    for gid, (_, series, _) in split.items():
         pub = meta.get(gid, {}).get("published")
         if not pub:
             continue
@@ -178,9 +209,9 @@ def build(data_dir: Path) -> dict:
     rates: dict[str, float] = {}
     moms: dict[str, float] = {}
     for gid, m in meta.items():
-        series = obs.get(gid)
-        if not series:
+        if gid not in split:
             continue
+        series, display, primary = split[gid]
         t_date, t_val = series[-1]
         pub = m.get("published")
         age = (last - d(pub)).days if pub else None
@@ -241,17 +272,18 @@ def build(data_dir: Path) -> dict:
         at = {}
         if pub:
             pub_d = d(pub)
-            for day, plays in series:
+            for day, plays in display:
                 a = (day - pub_d).days
                 if a in AT_AGES:
                     at[str(a)] = plays
 
         # ряд, выровненный по датам
         s = [None] * len(dates)
-        for day, plays in series:
+        for day, plays in display:
             s[date_idx[day.isoformat()]] = plays
         # обрезаем ведущие null — клиент восстановит по offset
         off = next((i for i, v in enumerate(s) if v is not None), 0)
+        seg = date_idx[series[0][0].isoformat()] - off
 
         g = {
             "id": gid,
@@ -264,6 +296,8 @@ def build(data_dir: Path) -> dict:
             "rm": m.get("removed"),
             "off": off,
             "s": s[off:],
+            "seg": seg,
+            "dly": int(primary == "site"),
             "plays": t_val,
             "q": qn,
             "age": age,

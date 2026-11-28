@@ -29,7 +29,6 @@ YOUTUBE_HEADERS = {
     "Cookie": "SOCS=CAI; CONSENT=YES+",
 }
 MAX_YOUTUBE_PAGES = 100
-MIN_PREVIOUS_COVERAGE = 0.75
 SOURCE_URL = "https://playables.games/app/"
 NEW_URL = "https://playables.games/new/"  # «Added <дата>» — когда игра появилась в каталоге
 USER_AGENT = "Mozilla/5.0 (compatible; PlayablesTracker/1.0; daily snapshot)"
@@ -257,16 +256,6 @@ def atomic_write(path: Path, content: str) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(content, encoding="utf-8")
     temporary.replace(path)
-
-
-def write_snapshot(path: Path, games: list[dict]) -> bool:
-    """Пишет снимок; возвращает True, если содержимое изменилось."""
-    lines = ["id,plays"] + [f"{g['id']},{g['plays']}" for g in sorted(games, key=lambda g: g["id"])]
-    content = "\n".join(lines) + "\n"
-    if path.exists() and path.read_text(encoding="utf-8") == content:
-        return False
-    atomic_write(path, content)
-    return True
 
 
 def update_games_meta(path: Path, games: list[dict], date: str,

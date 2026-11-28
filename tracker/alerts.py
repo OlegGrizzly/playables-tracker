@@ -6,9 +6,14 @@
   spike    — дневной прирост резко выше обычного: прирост за последние сутки
              >= SPIKE_X × медиана дневных приростов за предыдущие 7 дней,
              и при этом >= SPIKE_MIN плеев/день и >= 3 шагов округления.
-             (Нужно минимум 4 снимка истории игры.)
+             (Нужно минимум 4 замера основного источника игры.) Только по данным
+             YouTube: у playables.games числа отстают ~на 3 дня (dly=1 в data.json).
   breakout — новинка (<= 7 дней) обгоняет ровесников: перцентиль >= 0.97
              и >= BREAKOUT_MIN плеев. Приходит один раз на игру.
+
+Пороги SPIKE_MIN и BREAKOUT_MIN можно переопределить переменными репозитория
+(Settings → Secrets and variables → Actions → Variables) ALERT_SPIKE_MIN и
+ALERT_NEW_MIN: число вида 50000, 50K или 1.5M.
   hot      — игра впервые вошла в топ-HOT_TOP по 🔥 Hot (один раз на игру
              за HOT_COOLDOWN дней).
 
@@ -42,10 +47,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 SPIKE_X = 3.0
-SPIKE_MIN = 5_000
+SPIKE_MIN = 50_000        # ALERT_SPIKE_MIN
 SPIKE_COOLDOWN = 3
 BREAKOUT_PEER = 0.97
-BREAKOUT_MIN = 1_000
+BREAKOUT_MIN = 20_000     # ALERT_NEW_MIN
 BREAKOUT_MAX_AGE = 7
 HOT_TOP = 10
 HOT_COOLDOWN = 14
@@ -79,9 +84,27 @@ def top_pct(p) -> str:
     return "—" if p is None else f"топ {max(1, math.ceil((1 - p) * 100))}%"
 
 
+def env_count(name: str, default: int) -> int:
+    """Порог из переменной окружения: 50000, 50K, 1.5M. Пусто или ошибка — default."""
+    raw = os.environ.get(name, "").strip().replace(" ", "").replace("_", "").upper()
+    if not raw:
+        return default
+    mult = {"K": 1_000, "M": 1_000_000}.get(raw[-1], 1)
+    try:
+        value = float(raw[:-1] if mult > 1 else raw) * mult
+    except ValueError:
+        value = -1
+    if value < 0:
+        print(f"⚠️  {name}={os.environ[name]!r} — не число, беру {default}", file=sys.stderr)
+        return default
+    return round(value)
+
+
 def daily_deltas(g: dict, dates: list[str]) -> list[tuple[str, float]]:
-    """[(дата, прирост в день)] по соседним наблюдениям (с нормировкой на разрыв)."""
-    pts = [(dates[g["off"] + i], v) for i, v in enumerate(g["s"]) if v is not None]
+    """[(дата, прирост в день)] по соседним замерам основного источника (с нормировкой
+    на разрыв). Точки до seg — другой источник, прирост через стык ложный."""
+    seg = g.get("seg", 0)
+    pts = [(dates[g["off"] + i], v) for i, v in enumerate(g["s"]) if v is not None and i >= seg]
     out = []
     for (d0, v0), (d1, v1) in zip(pts, pts[1:]):
         gap = (dt.date.fromisoformat(d1) - dt.date.fromisoformat(d0)).days
@@ -94,20 +117,22 @@ def detect(data: dict) -> list[dict]:
     dates = data["dates"]
     last = dates[-1]
     games = [g for g in data["games"] if not g.get("rm")]
+    spike_min = env_count("ALERT_SPIKE_MIN", SPIKE_MIN)
+    new_min = env_count("ALERT_NEW_MIN", BREAKOUT_MIN)
     sig = []
 
     for g in games:
         dd = daily_deltas(g, dates)
-        if len(dd) >= 4 and dd[-1][0] == last:
+        if not g.get("dly") and len(dd) >= 4 and dd[-1][0] == last:
             today = dd[-1][1]
             base = [v for _, v in dd[-8:-1]]
             med = statistics.median(base)
             ref = max(med, g["q"] / 2)  # медиана 0 у больших игр из-за округления
-            if today >= SPIKE_MIN and today >= 3 * g["q"] and today >= SPIKE_X * ref:
+            if today >= spike_min and today >= 3 * g["q"] and today >= SPIKE_X * ref:
                 sig.append({"type": "spike", "g": g, "today": today, "base": med, "x": today / ref if ref else None})
 
         if (g.get("age") is not None and g["age"] <= BREAKOUT_MAX_AGE and g.get("peer") is not None
-                and g["peer"] >= BREAKOUT_PEER and g["plays"] >= BREAKOUT_MIN):
+                and g["peer"] >= BREAKOUT_PEER and g["plays"] >= new_min):
             sig.append({"type": "breakout", "g": g})
 
     ranked = sorted((g for g in games if g.get("hot") is not None), key=lambda g: -g["hot"])
@@ -145,8 +170,16 @@ def render(signals: list[dict], data: dict, dash: str | None) -> list[str]:
         age = f"{g['age']} дн" if g.get("age") is not None else "возраст ?"
         return f"{html.escape(g.get('p') or '—')} · {html.escape(g.get('g') or '—')} · {age}"
 
+    def rate(g):
+        if g.get("lt"):
+            return "<" + fmt(g.get("prec"))
+        return ("≈" if g.get("est") else "") + fmt(g.get("rate"))
+
+    # Сначала самый большой прирост: пики — за сутки, новинки — в день; Hot — по месту
+    order = {"spike": lambda s: -s["today"], "breakout": lambda s: -(s["g"].get("rate") or 0),
+             "hot": lambda s: s["rank"]}
     blocks = {"spike": [], "breakout": [], "hot": []}
-    for s in signals:
+    for s in sorted(signals, key=lambda s: (s["type"], order[s["type"]](s))):
         g = s["g"]
         if s["type"] == "spike":
             x = f"×{s['x']:.1f}" if s.get("x") else ""
@@ -155,11 +188,11 @@ def render(signals: list[dict], data: dict, dash: str | None) -> list[str]:
                 f"    {meta(g)} · всего {fmt(g['plays'])}")
         elif s["type"] == "breakout":
             blocks["breakout"].append(
-                f"🚀 {link(g)} — <b>{fmt(g['plays'])}</b> плеев, ровесники {top_pct(g['peer'])}\n"
+                f"🚀 {link(g)} — <b>{rate(g)}/день</b>, всего {fmt(g['plays'])}, ровесники {top_pct(g['peer'])}\n"
                 f"    {meta(g)}")
         else:
             blocks["hot"].append(
-                f"🔥 #{s['rank']} {link(g)} — Hot {g['hot']:.0f}, {('<' + fmt(g.get('prec'))) if g.get('lt') else (('≈' if g.get('est') else '') + fmt(g.get('rate')))}/день\n"
+                f"🔥 #{s['rank']} {link(g)} — Hot {g['hot']:.0f}, {rate(g)}/день\n"
                 f"    {meta(g)}")
 
     titles = {"spike": "Резкие пики", "breakout": "Новинки залетают", "hot": "Новые в топ-10 Hot"}
@@ -242,9 +275,10 @@ def check_stale(snap_dir: Path, state: Path, today: dt.date, token: str, chats: 
         print(f"Снимка нет {days} дн, сегодня уже предупреждали.")
         return 0
 
-    reason = ("Сбор падает с ошибкой — возможно, playables.games изменил формат."
+    reason = ("Сбор падает с ошибкой — недоступны оба источника (YouTube и playables.games) "
+              "или они изменили формат."
               if collect_outcome == "failure" else
-              "Похоже, playables.games не обновляет данные, или запуски по расписанию не проходят.")
+              "Похоже, источники не дают новых данных, или запуски по расписанию не проходят.")
     text = (f"⚠️ <b>Нет нового снимка больше 2 суток</b>\n\n"
             f"Последний снимок: {latest} ({days} дн назад).\n{reason}\n\n"
             f'<a href="{RUN_URL}">Запустить сбор вручную</a>'

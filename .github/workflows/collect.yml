@@ -35,6 +35,13 @@ jobs:
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
         run: python3 tracker/alerts.py --test
 
+      # Pillow нужен только иконкам: если установка не удалась, тесты иконок пропустятся,
+      # шаг иконок упадёт (он continue-on-error), а сбор пойдёт дальше
+      - name: Установить Pillow
+        if: ${{ !inputs.test_telegram }}
+        continue-on-error: true
+        run: python3 -m pip install --quiet Pillow
+
       - name: Тесты
         if: ${{ !inputs.test_telegram }}
         run: python3 -m unittest discover -s tests
@@ -47,9 +54,7 @@ jobs:
       - name: Скачать недостающие иконки
         if: ${{ !inputs.test_telegram }}
         continue-on-error: true
-        run: |
-          python3 -m pip install --quiet Pillow
-          python3 tracker/cache_icons.py
+        run: python3 tracker/cache_icons.py
 
       - name: Пересчитать метрики дашборда
         if: ${{ !inputs.test_telegram }}
@@ -65,6 +70,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || vars.TELEGRAM_CHAT_ID }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+          ALERT_SPIKE_MIN: ${{ vars.ALERT_SPIKE_MIN }}
+          ALERT_NEW_MIN: ${{ vars.ALERT_NEW_MIN }}
         run: python3 tracker/alerts.py
 
       # Выполняется и при ошибке сбора: иначе о сломанном источнике не узнаем в Telegram
