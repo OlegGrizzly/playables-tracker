@@ -6040,8 +6040,8 @@
   "added": "2026-11-18",
   "first_seen": "2026-11-18",
   "genre": "Simulation",
-  "icon": "https://yt3.ggpht.com/xzEmXhouqwC77GsmpF4nJbEwEz-Pesqza1pje2aKfpEsVdtVX3RBTMVXudtTia2FKULQShWzJuM6",
-  "last_seen": "2026-11-28",
+  "icon": "https://yt3.ggpht.com/FzvElhNqpAe936PafHm6lH9CSPWQB4XrNnYYHH7DjY2mGmQyT8Rubq8vxq-9nRadVpXTMwVEkCLUTQ=s512-rw-nd-v1",
+  "last_seen": "2026-11-29",
   "name": "Solar Smash",
   "published": "2026-11-17",
   "publisher": "Mirra Games",
@@ -6501,6 +6501,17 @@
   "name": "Neon Rolling Ball",
   "published": "2026-08-13",
   "publisher": "Lagged",
+  "removed": null
+ },
+ "UgkxBSpgwzwFyPbnNSCQ_PirLWlKKkH1_IlW": {
+  "added": "2026-11-29",
+  "first_seen": "2026-11-29",
+  "genre": null,
+  "icon": "https://yt3.ggpht.com/OoQtGkUExnTvEAEcsFbqxvqFHtfaVoQDxbfVzQ2Fy-1Mu3fRdQ-affzq_gfbUeqNlRaW6yWtpLuC=s378-rw-nd-v1",
+  "last_seen": "2026-11-29",
+  "name": "Bus Escape",
+  "published": "2026-11-28",
+  "publisher": "OTA Network",
   "removed": null
  },
  "UgkxBX_eB84KZXRBxnfdwOXz6lKYEiX54ZfX": {
@@ -26702,6 +26713,17 @@
   "name": "Shape Pop",
   "published": "2026-08-05",
   "publisher": "GameTime Online",
+  "removed": null
+ },
+ "Ugkxp3WSZ52LG7F1No8mfDlW31u69L2M-_ut": {
+  "added": "2026-11-29",
+  "first_seen": "2026-11-29",
+  "genre": null,
+  "icon": "https://yt3.ggpht.com/d8BwUSK6sBLQTkFnnoGuMB_uyFZpYkPz6AwCdOiaMHXVu-LA7FYmujEN3TgHITI1rRmap5lj_IsT3w=s512-rw-nd-v1",
+  "last_seen": "2026-11-29",
+  "name": "CatDrop",
+  "published": "2026-11-28",
+  "publisher": "OTA Network",
   "removed": null
  },
  "Ugkxp3vsrlBm4XTITcVfWBpwpUcmxiu_JgPC": {
