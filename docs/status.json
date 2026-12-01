@@ -1,9 +1,9 @@
 {
- "run_at": "2026-12-01T13:23:33+00:00",
+ "run_at": "2026-12-01T15:23:34+00:00",
  "ok": true,
  "collect": "success",
  "alerts": "success",
  "snapshot": "2026-12-01",
  "trigger": "manual",
- "run_url": "https://github.com/OlegGrizzly/playables-tracker/actions/runs/46655766130"
+ "run_url": "https://github.com/OlegGrizzly/playables-tracker/actions/runs/46678436421"
 }
