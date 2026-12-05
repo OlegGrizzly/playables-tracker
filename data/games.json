@@ -924,8 +924,8 @@
   "added": "2026-10-08",
   "first_seen": "2026-11-03",
   "genre": "Sports",
-  "icon": "https://yt3.ggpht.com/WUivOV03qvfvK_RqWHpZ76i3YI0zLjkqvotCd_zJJUb2wlAsmqlQnbFj7E1Au-eWE8CkRybVKQ6HmA",
-  "last_seen": "2026-12-04",
+  "icon": "https://yt3.ggpht.com/y3DS3ak2bol--dAqgDUlGeVJHXqI1gCLpmSG3THyW6RerRvUDlCa_xFk5Nhe3PdQtGLPOE-ZbalTLg=s512-rw-nd-v1",
+  "last_seen": "2026-12-05",
   "name": "Dunk Dude",
   "published": "2026-10-08",
   "publisher": "FRVR",
@@ -11702,8 +11702,8 @@
   "added": "2026-11-20",
   "first_seen": "2026-11-20",
   "genre": "Sports",
-  "icon": "https://yt3.ggpht.com/l0efjMOXxefHW4yor0IMEWZk0g-DRBQCcSjxt_2EmKqzO9w1eUYQ9M1Qj0i2WYCKni_eQj9_8dOxqg",
-  "last_seen": "2026-12-04",
+  "icon": "https://yt3.ggpht.com/mN1Uitj6caPxL33QEOLebaHRjkemRGHV3qR1kIQhuTvzdQpYqeVzl_rjNclit4rjIxAgR_E7t4Dc=s512-rw-nd-v1",
+  "last_seen": "2026-12-05",
   "name": "Kick Football Hero・Soccer Game",
   "published": "2026-11-20",
   "publisher": "Finz Games",
@@ -17215,8 +17215,8 @@
   "added": "2026-11-21",
   "first_seen": "2026-11-23",
   "genre": "Arcade",
-  "icon": "https://yt3.ggpht.com/zS7f1qDCQN_DVgJQ4NlZ8iX_XjFhXeYzyXWurQJt91kT3TNX7DuIb_wlrgTO7e8A1YgV-1_TxlEemw",
-  "last_seen": "2026-12-04",
+  "icon": "https://yt3.ggpht.com/33de58l3g34mgZIVEDbSpH4qEG6vgRLRGyVY0f0ZfUeSdSilRrkoz-JZJ-tW4Tmm-J1X3CFO0NdY=s512-rw-nd-v1",
+  "last_seen": "2026-12-05",
   "name": "Candy Coil Retro",
   "published": "2026-11-20",
   "publisher": "Low Lit",
@@ -25689,6 +25689,17 @@
   "publisher": "DRAGAMES",
   "removed": null
  },
+ "Ugkxj4XpRZvk9wWNUKLxhEPZvxxB_Jcd_y4w": {
+  "added": "2026-12-05",
+  "first_seen": "2026-12-05",
+  "genre": null,
+  "icon": "https://yt3.ggpht.com/1qd9S1HYK580VYk3SA7ZgD-WPrObRlRx7ENVFfQjgbqeWPN1HYBLpS7kCqVfoFQgEeuyYxcLvgXe=s512-rw-nd-v1",
+  "last_seen": "2026-12-05",
+  "name": "Squish Launch: Squishy Catapult",
+  "published": "2026-12-04",
+  "publisher": "Mitch Smith",
+  "removed": null
+ },
  "Ugkxj5NBiE_kmHVBiAClWPhG1sIO8CzNo5KP": {
   "first_seen": "2026-11-03",
   "genre": "Arcade",
@@ -29791,6 +29802,17 @@
   "publisher": "Mediacube",
   "removed": null
  },
+ "UgkxrRSd-eVXP2mxL2nSC0f2z7cND3QyXVpB": {
+  "added": "2026-12-05",
+  "first_seen": "2026-12-05",
+  "genre": null,
+  "icon": "https://yt3.ggpht.com/XbHvpfjvgwajlbn8FKyNMaKG0eT6RBj9c6c5XKvV4_ENfUoqVW_4bcrzw7Sc2qyev5KV82NY7BGuiw=s512-rw-nd-v1",
+  "last_seen": "2026-12-05",
+  "name": "Fun Park!",
+  "published": "2026-12-04",
+  "publisher": "Playgama",
+  "removed": null
+ },
  "UgkxrWntbGSd1O9KxUmaPz5WWtLrQmH1-Fnz": {
   "added": "2026-10-15",
   "first_seen": "2026-11-03",
@@ -30123,6 +30145,17 @@
   "name": "Cozy Arrows",
   "published": "2026-11-04",
   "publisher": "Mediacube",
+  "removed": null
+ },
+ "UgkxsKkTSjpJf0c7gaktADrCutSwggxvoOYa": {
+  "added": "2026-12-05",
+  "first_seen": "2026-12-05",
+  "genre": null,
+  "icon": "https://yt3.ggpht.com/5vNPGm0Xu_oIz4FbKAVir8xNWBZCAV_kQ8MPkYGBL3nCRi_eQ4i_bpGhwfYPWM3zkqLU3ElF6kL16g=s512-rw-nd-v1",
+  "last_seen": "2026-12-05",
+  "name": "Klondike Classic (1 or 3 cards)",
+  "published": "2026-12-04",
+  "publisher": "Playgama",
   "removed": null
  },
  "UgkxsLtEoqqEZv64BAEEPrARtBmry7xnUKul": {
