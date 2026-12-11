@@ -57,6 +57,7 @@ jobs:
         run: python3 tracker/cache_icons.py
 
       - name: Пересчитать метрики дашборда
+        id: build
         if: ${{ !inputs.test_telegram }}
         run: python3 tracker/build.py
 
@@ -74,7 +75,8 @@ jobs:
           ALERT_NEW_MIN: ${{ vars.ALERT_NEW_MIN }}
         run: python3 tracker/alerts.py
 
-      # Выполняется и при ошибке сбора: иначе о сломанном источнике не узнаем в Telegram
+      # Выполняется и при ошибке сбора или пересчёта: иначе о поломке не узнаем в Telegram
+      # (застывшие снимки и дашборд, который не обновляется)
       - name: Проверка свежести данных
         id: stale
         if: ${{ !cancelled() && !inputs.test_telegram }}
@@ -84,6 +86,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || vars.TELEGRAM_CHAT_ID }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
           COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 tracker/alerts.py --check-stale
 
       # Статус последнего запуска для дашборда — пишется при любом исходе,

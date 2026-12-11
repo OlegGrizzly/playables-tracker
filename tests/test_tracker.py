@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -238,6 +239,94 @@ class StaleCheckTest(unittest.TestCase):
     def test_no_snapshots_is_silent(self):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(alerts.check_stale(self.snaps, self.state, self.TODAY, "T", ["1"]), 0)
+
+
+class DashboardCheckTest(unittest.TestCase):
+    """Снимки сохраняются, а дашборд нет (10–11.12.2026 упал build.py) — нужно предупредить."""
+    TODAY = dt.date(2026, 12, 11)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        self.snaps, self.state, self.data = d / "snapshots", d / "sent.json", d / "data.json"
+        self.snaps.mkdir()
+        self.state.write_text("{}")
+        self.calls = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _open(self, req, timeout=None):
+        self.calls.append(urllib.parse.unquote_plus(req.data.decode()))
+        return io.BytesIO(b'{"ok":true}')
+
+    def setup_days(self, latest_snapshot, dashboard):
+        (self.snaps / f"{latest_snapshot}.csv").write_text("id,plays\n")
+        if dashboard:
+            self.data.write_text(json.dumps({"updated": dashboard}))
+
+    def check(self, build="success", today=None, link="https://example.org/run/1"):
+        with mock.patch("urllib.request.urlopen", self._open), contextlib.redirect_stdout(io.StringIO()):
+            return alerts.check_dashboard(self.data, self.snaps, self.state, today or self.TODAY,
+                                          "T", ["111", "222"], build, link)
+
+    def test_fresh_dashboard_is_silent(self):
+        self.setup_days("2026-12-11", "2026-12-11")
+        self.assertEqual(self.check(), 0)
+        self.assertEqual(self.calls, [])
+
+    def test_build_failure_alerts_once_a_day(self):
+        self.setup_days("2026-12-11", "2026-12-09")
+        self.assertEqual(self.check(build="failure"), 0)
+        self.assertEqual(len(self.calls), 2)  # оба чата
+        text = self.calls[0]
+        self.assertIn("Дашборд не обновляется", text)
+        self.assertIn("упал с ошибкой", text)
+        self.assertIn("данные на 2026-12-09, последний снимок — 2026-12-11", text)
+        self.assertIn("https://example.org/run/1", text)
+        self.check(build="failure")  # следующий запуск в тот же день
+        self.assertEqual(len(self.calls), 2)
+        self.check(build="failure", today=self.TODAY + dt.timedelta(days=1))
+        self.assertEqual(len(self.calls), 4)  # на следующий день — напоминание
+
+    def test_build_failure_detected_even_before_data_lags(self):
+        # первый упавший запуск за день: data.json ещё «сегодняшний» с прошлого запуска
+        self.setup_days("2026-12-11", "2026-12-11")
+        self.check(build="failure")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_dashboard_behind_snapshots(self):
+        self.setup_days("2026-12-11", "2026-12-10")
+        self.check(build="")  # шаг не запускался (например, отменён)
+        self.assertIn("не обновил data.json", self.calls[0])
+
+    def test_missing_data_json(self):
+        self.setup_days("2026-12-11", None)
+        self.check()
+        self.assertIn("данных нет", self.calls[0])
+
+    def test_independent_from_stale_snapshot_warning(self):
+        self.state.write_text(json.dumps({"stale": self.TODAY.isoformat()}))
+        self.setup_days("2026-12-11", "2026-12-09")
+        self.check(build="failure")
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(json.loads(self.state.read_text()),
+                         {"stale": "2026-12-11", "dashboard": "2026-12-11"})
+
+    def test_main_runs_both_checks(self):
+        self.setup_days("2026-12-11", "2026-12-09")
+        env = {"TELEGRAM_BOT_TOKEN": "T", "TELEGRAM_CHAT_ID": "111", "BUILD_OUTCOME": "failure",
+               "RUN_LINK": "https://example.org/run/7", "COLLECT_OUTCOME": "success"}
+        argv = ["alerts.py", "--check-stale", "--snapshots", str(self.snaps),
+                "--state", str(self.state), "--data", str(self.data)]
+        today = dt.datetime(2026, 12, 11, 12, tzinfo=dt.timezone.utc)
+        fake_dt = mock.Mock(wraps=dt.datetime, now=mock.Mock(return_value=today))
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(alerts.dt, "datetime", fake_dt), \
+                mock.patch("urllib.request.urlopen", self._open), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(alerts.main(), 0)
+        self.assertEqual(len(self.calls), 1)  # снимок свежий — только про дашборд
+        self.assertIn("https://example.org/run/7", self.calls[0])
 
 
 class TelegramDeliveryTest(unittest.TestCase):

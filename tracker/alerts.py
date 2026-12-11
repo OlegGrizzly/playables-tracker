@@ -17,8 +17,11 @@ ALERT_NEW_MIN: число вида 50000, 50K или 1.5M.
   hot      — игра впервые вошла в топ-HOT_TOP по 🔥 Hot (один раз на игру
              за HOT_COOLDOWN дней).
 
-Отдельно (--check-stale): предупреждение, что нового снимка нет больше 2 суток —
-не чаще раза в сутки, пока снимки не появятся снова.
+Отдельно (--check-stale), не чаще раза в сутки на каждую проблему, пока она не уйдёт:
+  - нового снимка нет больше 2 суток (сбор не работает);
+  - дашборд не обновляется: упал пересчёт метрик (build.py) или docs/data.json отстаёт
+    от последнего снимка. Снимки при этом могут сохраняться — без этой проверки такую
+    поломку не видно (так было 10–11.12.2026: полтора дня без дашборда и уведомлений).
 
 Повторы гасятся через data/alerts_sent.json (spike — не чаще раза в
 SPIKE_COOLDOWN дней на игру).
@@ -256,6 +259,30 @@ def deliver(msgs: list[str], token: str, chats: list[str]) -> tuple[int, list[st
     return delivered, errors
 
 
+def notify_once_a_day(key: str, text: str, state: Path, today: dt.date, token: str,
+                      chats: list[str]) -> int:
+    """Шлёт предупреждение, если сегодня по ключу key ещё не слали.
+    -> код выхода (1 — не всем доставлено; если никому — повторим при следующем запуске)."""
+    sent = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+    prev = sent.get(key)
+    if prev and dt.date.fromisoformat(prev) >= today:
+        print(f"«{key}»: сегодня уже предупреждали.")
+        return 0
+    print(text)
+    if not (token and chats):
+        print("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID не заданы — только лог.")
+        return 0
+    failed = send_telegram(token, chats, text)
+    for c, e in failed.items():
+        print(f"Не доставлено, чат {c}: {e}")
+    if len(failed) == len(chats):
+        return 1  # никому не ушло — попробуем при следующем запуске
+    sent[key] = today.isoformat()
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps(sent, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return 1 if failed else 0
+
+
 def check_stale(snap_dir: Path, state: Path, today: dt.date, token: str, chats: list[str],
                 collect_outcome: str = "", dash: str = "") -> int:
     """Предупреждает, если снимков нет больше 2 суток. -> код выхода (1 — не всем доставлено)."""
@@ -269,12 +296,6 @@ def check_stale(snap_dir: Path, state: Path, today: dt.date, token: str, chats: 
         print(f"Данные свежие: последний снимок {latest}, прошло дней: {days}.")
         return 0
 
-    sent = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
-    prev = sent.get("stale")
-    if prev and dt.date.fromisoformat(prev) >= today:
-        print(f"Снимка нет {days} дн, сегодня уже предупреждали.")
-        return 0
-
     reason = ("Сбор падает с ошибкой — недоступны оба источника (YouTube и playables.games) "
               "или они изменили формат."
               if collect_outcome == "failure" else
@@ -283,19 +304,36 @@ def check_stale(snap_dir: Path, state: Path, today: dt.date, token: str, chats: 
             f"Последний снимок: {latest} ({days} дн назад).\n{reason}\n\n"
             f'<a href="{RUN_URL}">Запустить сбор вручную</a>'
             + (f' · <a href="{html.escape(dash)}">Дашборд</a>' if dash else ""))
-    print(text)
-    if not (token and chats):
-        print("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID не заданы — только лог.")
+    return notify_once_a_day("stale", text, state, today, token, chats)
+
+
+def check_dashboard(data_path: Path, snap_dir: Path, state: Path, today: dt.date, token: str,
+                    chats: list[str], build_outcome: str = "", run_link: str = "",
+                    dash: str = "") -> int:
+    """Предупреждает, что дашборд не обновляется: упал пересчёт метрик или data.json
+    отстаёт от последнего снимка. -> код выхода, как у notify_once_a_day."""
+    dates = sorted(p.stem for p in snap_dir.glob("*.csv"))
+    try:
+        updated = json.loads(data_path.read_text(encoding="utf-8"))["updated"]
+    except (OSError, ValueError, KeyError, TypeError):
+        updated = None
+    behind = bool(dates) and (updated is None or updated < dates[-1])
+    failed_build = build_outcome == "failure"
+    if not (failed_build or behind):
+        print(f"Дашборд свежий: данные на {updated}.")
         return 0
-    failed = send_telegram(token, chats, text)
-    for c, e in failed.items():
-        print(f"Не доставлено, чат {c}: {e}")
-    if len(failed) == len(chats):
-        return 1  # никому не ушло — попробуем при следующем запуске
-    sent["stale"] = today.isoformat()
-    state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps(sent, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    return 1 if failed else 0
+
+    cause = ("Пересчёт метрик (build.py) упал с ошибкой. " if failed_build else
+             "Пересчёт метрик не обновил data.json. ")
+    shown = f"данные на {updated}" if updated else "данных нет"
+    latest = f", последний снимок — {dates[-1]}" if dates else ""
+    text = (f"⚠️ <b>Дашборд не обновляется</b>\n\n"
+            f"{cause}На сайте {shown}{latest}.\n"
+            f"Снимки сохраняются, но уведомления о пиках, новинках и Hot не отправляются.\n\n"
+            + (f'<a href="{html.escape(run_link)}">Лог запуска</a>' if run_link else
+               f'<a href="{RUN_URL}">Запуски сбора</a>')
+            + (f' · <a href="{html.escape(dash)}">Дашборд</a>' if dash else ""))
+    return notify_once_a_day("dashboard", text, state, today, token, chats)
 
 
 def main() -> int:
@@ -309,11 +347,17 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.check_stale:
-        return check_stale(
-            args.snapshots, args.state, dt.datetime.now(dt.timezone.utc).date(),
-            os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
-            [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",") if c.strip()],
-            os.environ.get("COLLECT_OUTCOME", ""), os.environ.get("DASHBOARD_URL", ""))
+        today = dt.datetime.now(dt.timezone.utc).date()
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+        chats = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
+        dash = os.environ.get("DASHBOARD_URL", "")
+        codes = [
+            check_stale(args.snapshots, args.state, today, token, chats,
+                        os.environ.get("COLLECT_OUTCOME", ""), dash),
+            check_dashboard(args.data, args.snapshots, args.state, today, token, chats,
+                            os.environ.get("BUILD_OUTCOME", ""), os.environ.get("RUN_LINK", ""), dash),
+        ]
+        return max(codes)
 
     if args.test:
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
