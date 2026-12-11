@@ -103,8 +103,10 @@ def split_sources(series, sources, last: dt.date):
     приросты), display — для графика: история другого источника до начала основного
     (без значений выше первой точки основного, чтобы не рисовать ложное падение) + metric."""
     yt_days = [day for (day, _), src in zip(series, sources) if src == "youtube"]
-    primary = ("youtube" if yt_days and (last - yt_days[-1]).days <= YOUTUBE_FRESH_DAYS
-               else "site")
+    fresh = yt_days and (last - yt_days[-1]).days <= YOUTUBE_FRESH_DAYS
+    # Игру, которой нет на сайте, оставляем на YouTube, даже если он давно её не мерил
+    # (пропала из каталога): иначе у неё не осталось бы ни одной точки.
+    primary = "youtube" if fresh or "site" not in sources else "site"
     first = sources.index(primary)
     metric = [pt for pt, src in zip(series[first:], sources[first:]) if src == primary]
     prefix = [pt for pt in series[:first] if pt[1] <= metric[0][1]]

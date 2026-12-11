@@ -704,6 +704,17 @@ class SourceSplitTest(unittest.TestCase):
         self.assertEqual((a["s"], a["seg"]), ([7_000, 8_000, 9_000, 10_500, 11_000], 0))
         self.assertEqual(a["off"], 2)
 
+    def test_youtube_only_game_gone_from_catalog(self):
+        # 2026-12-10: игра была только на YouTube и пропала из него больше чем на 3 дня —
+        # build.py падал с ValueError, дашборд и уведомления стояли полтора дня
+        self.day("2026-12-05", {"A": (1_000, "y"), "B": (50, "p")})
+        self.day("2026-12-06", {"A": (1_500, "y"), "B": (60, "p")})
+        for day in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"):
+            self.day(day, {"B": (70, "p")})
+        a = self.games()["A"]
+        self.assertEqual((a["plays"], a["dly"], a["seg"], a["rate"]), (1_500, 0, 0, 500))
+        self.assertIsNone(a["d1"])  # сегодня замера нет
+
     def test_delayed_games_get_no_spike(self):
         rows = lambda k, src: {"A": (100_000 + 10_000 * k + (400_000 if k == 5 else 0), src)}
         for k in range(6):
